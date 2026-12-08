@@ -8,13 +8,41 @@ import {homedir,tmpdir} from 'node:os';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const exec=promisify(execFile);
-export const isVideo=p=>/\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(p);
+// Animated images ride the video path too: they carry motion, and the builtin
+// image decoder would flatten them to a single frame.
+export const isVideo=p=>/\.(mp4|mov|m4v|webm|mkv|avi|gif|apng)$/i.test(p);
+// GIF/APNG carry alpha, which yuv420p has no room for; irregular GIF delays need
+// a fixed output rate or the engine samples the timeline badly.
+const ANIMATED_IMAGE=/\.(gif|apng)$/i;
 export const hash=b=>createHash('sha256').update(b).digest('hex');
 export const filePath=(p,cwd)=>resolve(cwd,p==='~'?homedir():p.startsWith('~/')?join(homedir(),p.slice(2)):p);
+export const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
+// Oversized sources are auto-compressed so every video file type works;
+// 720p/crf28 usually lands far under the limit while staying watchable.
+export const OVERSIZE_SCALE = 720;
 export async function makeRef(path,signal){
  signal?.throwIfAborted();
  const s=await stat(path);
- if(!s.isFile() || s.size>256*1024*1024)throw Error('Video must be a regular file under 256 MiB.');
+ if(!s.isFile())throw Error('Video must be a regular file.');
+ if(s.size>MAX_SOURCE_BYTES){
+  // Auto-batch: compress instead of rejecting. Cache under the source hash.
+  const cache=join(tmpdir(),'pi-video-v1');await mkdir(cache,{recursive:true});
+  const b=await readFile(path,{signal});
+  const sha=hash(b);
+  const target=join(cache,sha+'-auto.mp4');
+  try{await stat(target);return {version:1,path:target,size:(await stat(target)).size,sha256:hash(await readFile(target)),auto:true};}catch{}
+  const ffmpeg=await findFfmpeg();
+  const pending=join(cache,randomUUID()+'.mp4');
+  try{
+   const args=['-nostdin','-v','error','-y','-i',path,'-map','0:v:0','-an','-vf',`scale=${OVERSIZE_SCALE}:-2:force_divisible_by=2,setsar=1`,'-c:v','libx264','-preset','veryfast','-crf','28','-pix_fmt','yuv420p','-movflags','+faststart',pending];
+   await exec(ffmpeg,args,{signal,maxBuffer:1024*1024});
+   const out=await stat(pending);
+   if(out.size>MAX_SOURCE_BYTES){await rm(pending,{force:true});throw Error(`Video still over ${MAX_SOURCE_BYTES>>20} MiB after compression (${out.size} bytes).`);}
+   await rename(pending,target);
+   const bytes=await readFile(target);
+   return {version:1,path:target,size:bytes.length,sha256:hash(bytes),auto:true};
+  }finally{await rm(pending,{force:true});}
+ }
  const b=await readFile(path,{signal});
  return {version:1,path,size:b.length,sha256:hash(b)};
 }
@@ -28,11 +56,20 @@ export async function hydrate(ref,signal){
 export async function prepare(ref,signal){
  await hydrate(ref,signal);
  const cache=join(tmpdir(),'pi-video-v1');await mkdir(cache,{recursive:true});
- const target=join(cache,ref.sha256+'-640.mp4');
+ const raw=Number.parseInt(process.env.PI_VIDEO_MAX_EDGE??'',10);
+ const edge=Number.isFinite(raw)&&raw>0?raw:640;
+ const animated=ANIMATED_IMAGE.test(ref.path);
+ const scale=`scale=${edge}:${edge}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
+ // Drop alpha onto black for h264; only upscale-limited, never enlarge a small source.
+ const vf=animated?`${scale},format=yuv420p,setsar=1`:`${scale},setsar=1`;
+ const target=join(cache,ref.sha256+'-'+edge+(animated?'-a':'')+'.mp4');
  try{await stat(target);return target;}catch{}
  const pending=join(cache,randomUUID()+'.mp4');
  try{
-  await exec(await findFfmpeg(),['-nostdin','-v','error','-y','-i',ref.path,'-map','0:v:0','-an','-vf',"scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",'-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-map_metadata','-1','-metadata:s:v:0','rotate=0','-movflags','+faststart',pending],{signal,maxBuffer:1024*1024});
+  const args=['-nostdin','-v','error','-y','-i',ref.path,'-map','0:v:0','-an','-vf',vf];
+  if(animated)args.push('-r','20');
+  args.push('-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-map_metadata','-1','-metadata:s:v:0','rotate=0','-movflags','+faststart',pending);
+  await exec(await findFfmpeg(),args,{signal,maxBuffer:1024*1024});
   await hydrate(ref,signal);
   await rename(pending,target);return target;
  }finally{await rm(pending,{force:true});}

@@ -45,7 +45,11 @@ export async function discoverVideo(model, {fetchJson = async url => {
   if (own === false) return {supported: false, reason: 'The selected model explicitly disables video input.'};
   const catalog = await safeFetch(root + '/models');
   const entries = [...(Array.isArray(catalog?.data) ? catalog.data : []), ...(Array.isArray(catalog?.models) ? catalog.models : [])];
-  const selected = entries.filter(entry => matches(entry, model.id));
+  let selected = entries.filter(entry => matches(entry, model.id));
+  // Single-model servers (llama.cpp and forks) serve the loaded model regardless
+  // of the requested name. When the catalog exposes exactly one entry, that entry
+  // IS the selected model even if pi knows it under a different id/alias.
+  if (selected.length === 0 && entries.length === 1) selected = entries;
   if (selected.some(entry => advertisedVideo(entry) === false)) {
     return {supported: false, reason: 'The selected model endpoint explicitly disables video input.'};
   }
