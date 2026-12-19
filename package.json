@@ -2,7 +2,7 @@
   "name": "pi-video",
   "version": "0.2.0",
   "type": "module",
-  "description": "Native video input for pi using the selected model and advertised capabilities",
+  "description": "Fork of apetersson/pi-video for NoTensorStrata — instant Qwen 4 video support on the Strata serve stack",
   "pi": {
     "extensions": [
       "./index.ts"
