@@ -9,6 +9,8 @@ markers in the operator's pi-docs/pi-video-source.md).
    (`format=yuv420p`); the conversion cache keys the kind (`-a` suffix).
 2. **Oversized sources are compressed instead of rejected** (core.mjs): the 256 MiB cap stays, but over it the
    source is auto-transcoded to 720p/crf28 under the source hash's cache key (`auto: true` on the ref).
+   Hashing streams the file instead of loading it whole, so there is no RAM spike proportional to the source
+   size (refinement added 2026-12-19 after code review; the normal path streams too).
 3. **`PI_VIDEO_MAX_EDGE`** (core.mjs): the conversion's scale edge is an env knob (upstream hardcodes 640).
 4. **Single-model discovery** (capabilities.mjs): a server that serves its loaded model regardless of the
    requested name — llama.cpp-class — matches its one catalog entry even when pi knows the model under a

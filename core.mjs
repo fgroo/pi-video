@@ -2,6 +2,7 @@ import {referenceForTool, cleanToolMessage, cleanVideoMarkers} from './attachmen
 import {videoBlock} from './capabilities.mjs';
 import {findFfmpeg} from './ffmpeg.mjs';
 import {readFile,stat,mkdir,rename,rm} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {resolve,join} from 'node:path';
 import {homedir,tmpdir} from 'node:os';
@@ -15,6 +16,13 @@ export const isVideo=p=>/\.(mp4|mov|m4v|webm|mkv|avi|gif|apng)$/i.test(p);
 // a fixed output rate or the engine samples the timeline badly.
 const ANIMATED_IMAGE=/\.(gif|apng)$/i;
 export const hash=b=>createHash('sha256').update(b).digest('hex');
+// Stream-hash without loading the whole file into RAM: video sources can be many GiB,
+// and the oversize path is exactly where the biggest files land.
+async function hashFile(path,signal){
+ const h=createHash('sha256');
+ await new Promise((res,rej)=>{const rs=createReadStream(path,{signal});rs.on('data',c=>h.update(c));rs.on('error',rej);rs.on('end',res);});
+ return h.digest('hex');
+}
 export const filePath=(p,cwd)=>resolve(cwd,p==='~'?homedir():p.startsWith('~/')?join(homedir(),p.slice(2)):p);
 export const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
 // Oversized sources are auto-compressed so every video file type works;
@@ -27,10 +35,9 @@ export async function makeRef(path,signal){
  if(s.size>MAX_SOURCE_BYTES){
   // Auto-batch: compress instead of rejecting. Cache under the source hash.
   const cache=join(tmpdir(),'pi-video-v1');await mkdir(cache,{recursive:true});
-  const b=await readFile(path,{signal});
-  const sha=hash(b);
+  const sha=await hashFile(path,signal);
   const target=join(cache,sha+'-auto.mp4');
-  try{await stat(target);return {version:1,path:target,size:(await stat(target)).size,sha256:hash(await readFile(target)),auto:true};}catch{}
+  try{const ts=await stat(target);return {version:1,path:target,size:ts.size,sha256:await hashFile(target),auto:true};}catch{}
   const ffmpeg=await findFfmpeg();
   const pending=join(cache,randomUUID()+'.mp4');
   try{
@@ -39,12 +46,11 @@ export async function makeRef(path,signal){
    const out=await stat(pending);
    if(out.size>MAX_SOURCE_BYTES){await rm(pending,{force:true});throw Error(`Video still over ${MAX_SOURCE_BYTES>>20} MiB after compression (${out.size} bytes).`);}
    await rename(pending,target);
-   const bytes=await readFile(target);
-   return {version:1,path:target,size:bytes.length,sha256:hash(bytes),auto:true};
+   const ts=await stat(target);
+   return {version:1,path:target,size:ts.size,sha256:await hashFile(target),auto:true};
   }finally{await rm(pending,{force:true});}
  }
- const b=await readFile(path,{signal});
- return {version:1,path,size:b.length,sha256:hash(b)};
+ return {version:1,path,size:s.size,sha256:await hashFile(path,signal)};
 }
 export async function hydrate(ref,signal){
  const s=await stat(ref.path);
@@ -60,7 +66,9 @@ export async function prepare(ref,signal){
  const edge=Number.isFinite(raw)&&raw>0?raw:640;
  const animated=ANIMATED_IMAGE.test(ref.path);
  const scale=`scale=${edge}:${edge}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
- // Drop alpha onto black for h264; only upscale-limited, never enlarge a small source.
+ // Drop alpha onto black for h264. The edge box fits the source within the edge
+ // preserving aspect; sources smaller than the box are enlarged into it (matches
+ // upstream stock scale behavior — the edge is a ceiling on the long edge, not a floor).
  const vf=animated?`${scale},format=yuv420p,setsar=1`:`${scale},setsar=1`;
  const target=join(cache,ref.sha256+'-'+edge+(animated?'-a':'')+'.mp4');
  try{await stat(target);return target;}catch{}
