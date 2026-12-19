@@ -1,4 +1,8 @@
-# pi-video
+# pi-video — NoTensorStrata fork
+
+> A fork of [apetersson/pi-video](https://github.com/apetersson/pi-video), maintained for **NoTensorStrata**:
+> instant video support for **Qwen 4** on the Strata serve stack. The local patches over upstream and their
+> status are documented in [PATCHES.md](PATCHES.md).
 
 Read a video file in pi and let the **currently selected model** see it. The extension detects advertised video-input capabilities and attaches native video to the next request in the same conversation. Ordinary text and image reads keep pi's built-in behavior.
 
