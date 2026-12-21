@@ -8,7 +8,15 @@ export function prepareVideoContext(messages) {
   const tagged = messages.map(message => {
     const ref = message.details?.piVideo;
     if (message.role !== 'toolResult' || message.toolName !== 'read' || message.isError || ref?.version !== 1) return message;
-    const key = createHash('sha256').update(JSON.stringify([message.toolCallId, ref.path, ref.sha256])).digest('hex');
+    const key = createHash('sha256')
+      .update(JSON.stringify([
+        message.toolCallId,
+        ref.path,
+        ref.sha256,
+        ref.startSec ?? null,
+        ref.durationSec ?? null,
+      ]))
+      .digest('hex');
     refs.set(key, ref);
     return {...message, content: [...(message.content ?? []), {type: 'text', text: `[pi-video-ref:${key}]`}]};
   });
@@ -23,9 +31,6 @@ export function referenceForTool(message, refs) {
   }
 }
 
-// Walk request text values so cleanup also works for
-// Responses output, Anthropic tool_result, Gemini functionResponse, and wrappers.
-// Leave unaffected values intact, including whitespace in ordinary tool output.
 function mapText(value, transform) {
   if (typeof value === 'string') return transform(value);
   if (Array.isArray(value)) {
@@ -33,8 +38,6 @@ function mapText(value, transform) {
     return mapped.some((item, index) => item !== value[index]) ? mapped : value;
   }
   if (value && typeof value === 'object') {
-    // Native adapters can carry typed byte arrays (for example Bedrock images).
-    // They are not text containers and must retain their type and identity.
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) return value;
     const entries = Object.entries(value).map(([key, item]) => [key, mapText(item, transform)]);

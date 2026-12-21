@@ -1,6 +1,6 @@
 {
   "name": "pi-video",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Fork of apetersson/pi-video for NoTensorStrata — instant Qwen 4 video support on the Strata serve stack",
   "pi": {
@@ -18,9 +18,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/apetersson/pi-video.git"
+    "url": "git+https://github.com/fgroo/pi-video.git"
   },
-  "homepage": "https://github.com/apetersson/pi-video#readme",
+  "homepage": "https://github.com/fgroo/pi-video#readme",
   "files": [
     "index.ts",
     "core.mjs",
