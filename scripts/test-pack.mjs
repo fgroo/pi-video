@@ -10,7 +10,9 @@ import {createHash} from 'node:crypto';
 const exec = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const testedPiVersion = '1.0.0';
+// The default stays the version the fork was first validated against; pin the runtime actually in use
+// (PI_VIDEO_TEST_PI_VERSION, with PI_VIDEO_TEST_PI_DIR) to run this offline against the installed pi.
+const testedPiVersion = process.env.PI_VIDEO_TEST_PI_VERSION || '1.0.0';
 // An already installed runtime can be repacked locally when npm release-age
 // policy excludes the tested version. Never disable that policy in this script.
 let piSource = `@earendil-works/pi-coding-agent@${testedPiVersion}`;
@@ -19,7 +21,13 @@ assert.equal(manifest.name, 'pi-video');
 assert.deepEqual(manifest.pi.extensions, ['./index.ts']);
 assert.equal(manifest.license, 'MIT');
 assert.ok(manifest.keywords.includes('pi-package'));
-assert.equal(manifest.peerDependencies['@earendil-works/pi-coding-agent'], `^${testedPiVersion}`);
+const peerRange = String(manifest.peerDependencies['@earendil-works/pi-coding-agent'] || '');
+const tuple = v => v.split('.').map(Number);
+const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+const peerMin = tuple(peerRange.replace(/^\^/, ''));
+assert.match(peerRange, /^\^\d+\.\d+\.\d+$/, `unexpected peer range: ${peerRange}`);
+assert.ok(peerMin[0] === 0 || peerMin[0] === tuple(testedPiVersion)[0], `pi ${testedPiVersion} is outside the peer range ${peerRange}`);
+assert.ok(cmp(tuple(testedPiVersion), peerMin) >= 0, `pi ${testedPiVersion} is below the peer range ${peerRange}`);
 assert.equal(manifest.engines.node, '>=22.19.0');
 
 const sandbox = await mkdtemp(join(tmpdir(), 'pi-video-pack-'));

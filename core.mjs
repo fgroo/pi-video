@@ -252,6 +252,9 @@ export async function prepare(ref, signal, opts = {}) {
 }
 
 export async function loadPreparedBytes(ref, signal, opts = {}) {
+  // The source is validated before anything is sent - on this fast path too. Without it a prepared file that is
+  // still in the cache would be sent for a source that changed or vanished after the read (fixed 2026-12-21).
+  await hydrate(ref, signal);
   if (ref.preparedPath) {
     try {
       const bytes = await readFile(ref.preparedPath, {signal});

@@ -13,7 +13,7 @@ Read a video file in pi and let the **currently selected model** see it. The ext
 
 ## Install
 
-Requires Node.js 22.19.0 or newer, pi 1.x, and ffmpeg. The npm peer range is `^1.0.0`; Validated against pi 1.0.0; the running build has been in daily use with pi 1.8.0.
+Requires Node.js 22.19.0 or newer, pi 1.x, and ffmpeg. The npm peer range is `^1.0.0`; Validated against pi 1.0.0; the running build has been in daily use with pi 1.8.0, and its unit, visual and pack tests pass under 1.8.0 (PATCHES.md, section A).
 
 This is a release candidate. The GitHub and npm commands below become usable after their respective publications.
 

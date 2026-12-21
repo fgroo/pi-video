@@ -20,7 +20,15 @@ const {stream: streamAnthropic} = await fromFile(join(aiDist, 'api/anthropic-mes
 const packageRoot = await realpath(process.env.PI_VIDEO_PACKAGE_ROOT);
 const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
 const {prepareVideoContext, omitVideos} = await fromFile(join(packageRoot, 'attachments.mjs'));
-const {makeRef, rewrite} = await fromFile(join(packageRoot, 'core.mjs'));
+const {makeRef, rewrite, hash, DEFAULT_MAX_EDGE, DEFAULT_TARGET_FPS} = await fromFile(join(packageRoot, 'core.mjs'));
+// Ported 2026-12-21 to the running build's contract (PATCHES.md section A): its conversion cache lives under
+// PI_VIDEO_CACHE_DIR (core.mjs cacheDir) and a prepared file is named <sha>-<edge>-f<fps>-<start>_<dur>[-a].mp4; the
+// build also takes a fast path through ref.preparedPath / ref.preparedSha256. The tests pre-seed that cache instead of
+// running ffmpeg on mock bytes. The two knobs below would change the key, so they must not be set here.
+assert.equal(process.env.PI_VIDEO_MAX_EDGE, undefined, 'PI_VIDEO_MAX_EDGE changes the cache key');
+assert.equal(process.env.PI_VIDEO_FPS, undefined, 'PI_VIDEO_FPS changes the cache key');
+process.env.PI_VIDEO_CACHE_DIR ||= join(tmpdir(), `pi-video-test-cache-${process.pid}`);
+await mkdir(process.env.PI_VIDEO_CACHE_DIR, {recursive: true});
 const cost = {input:0, output:0, cacheRead:0, cacheWrite:0};
 const model = {id:'video-model', name:'Mock video', provider:'mock-compatible', api:'openai-completions',
   baseUrl:'https://model.invalid/v1', input:['text','image'], reasoning:false, contextWindow:8192, maxTokens:1024, cost};
@@ -50,7 +58,7 @@ export async function runHookTests(videoExtension) {
   }
 
 async function harness(t) {
-  assert.equal(JSON.parse(await readFile(join(piRoot,'package.json'),'utf8')).version,'1.0.0');
+  assert.equal(JSON.parse(await readFile(join(piRoot,'package.json'),'utf8')).version,process.env.PI_VIDEO_TEST_PI_VERSION||'1.0.0');
   const extension={handlers:new Map(),tools:new Map()};
   videoExtension({
     on(name, handler) { const handlers=extension.handlers.get(name)||[]; handlers.push(handler); extension.handlers.set(name,handlers); },
@@ -80,8 +88,9 @@ async function cachedVideo(t) {
   const path=join(tmpdir(),`mock-${randomUUID()}.mp4`);
   await writeFile(path,`Original mock bytes ${randomUUID()}`);
   const reference=await makeRef(path), bytes=Buffer.from(`Normalized mock MP4 ${randomUUID()}`);
-  const cache=join(tmpdir(),'pi-video-v1');await mkdir(cache,{recursive:true});
-  const cached=join(cache,`${reference.sha256}-640.mp4`);await writeFile(cached,bytes);
+  const key=`${reference.sha256}-${DEFAULT_MAX_EDGE}-f${DEFAULT_TARGET_FPS}-${reference.startSec??'0'}_${reference.durationSec??'all'}${reference.animated?'-a':''}`;
+  const cached=join(process.env.PI_VIDEO_CACHE_DIR,`${key}.mp4`);await writeFile(cached,bytes);
+  reference.preparedPath=cached;reference.preparedSha256=hash(bytes);
   t.after(async()=>{await rm(path,{force:true});await rm(cached,{force:true});});
   return {path,reference,bytes,cached};
 }
@@ -105,7 +114,9 @@ await test('loaded hooks use selected auth endpoint, replay after agent_end, and
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     calls.push(String(url));assert.ok(String(url).startsWith('https://auth.invalid/'));
     assert.equal(options.headers.get('Authorization'),'Bearer mock-secret');assert.equal(options.headers.get('X-Test'),'mock');
-    return {ok:true,json:async()=>String(url).endsWith('/models')?{data:[{id:'video-model',input:['video']}]}:{}};
+    // Two catalog entries: this build treats a one-entry catalog as a single-model server and matches it whatever id
+    // pi asks for (PATCHES.md section A), so "switch to a text-only model" needs a real second model to mean that.
+    return {ok:true,json:async()=>String(url).endsWith('/models')?{data:[{id:'video-model',input:['video']},{id:'text-model',input:['text']}]}:{}};
   });
   const original=history(['call_123|fc_456'],[video.reference]),before=structuredClone(original);
   let marked=await runner.emitContext(original);

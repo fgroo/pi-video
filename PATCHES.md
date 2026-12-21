@@ -30,12 +30,28 @@ Checked before it was committed (2026-12-21): no absolute paths (the cache direc
 `PI_VIDEO_CACHE_DIR`; `~` is expanded at run time), no URLs, hosts, addresses or keys. The one `Bearer` line forwards
 the user's API key from pi's auth store into the request header, as upstream does.
 
-Unit tests on this branch (`node --test test/*.test.mjs`, 2026-12-21): **18 of 20 pass.** The two failures, both in
-`core.test.mjs`, are expectations of the 0.2.0 line, not defects of this build: `hydrate()` here returns the sha256 (the
-bytes come from `loadPreparedBytes`), and the property that test is about holds - a changed file is refused ("Video
-changed since read; read it again.") and so is a missing one; `rewrite()` defaults to `video_url` here, and `index.ts`
-always passes the discovered capability's format, so the default is never used at run time. Port those two assertions
-when this line is touched next.
+**Fixed on this branch, 2026-12-21 (found by the test port, each with its own regression test or hook check):**
+1. `loadPreparedBytes()` validates the source before anything is sent - on the prepared-bytes fast path too. Without
+   it, a video whose source file changed or vanished after the read was sent stale from the conversion cache.
+2. The request hook no longer puts the raw error message into the model-visible text (it could carry an endpoint, a
+   header value or a credential). The model gets the generic "Video could not be attached. Read the file again ..."
+   sentence; the UI notification still shows the message.
+
+**Tests on this branch (2026-12-21, Node 24.11.1):**
+- `npm test`: **21 of 21** - the two 0.2.0-line assertions ported to this build's contract, plus one new regression
+  test for fix 1 (it fails against the pre-fix code).
+- `npm run test:visual`: **5 of 5**.
+- `npm run test:pack` under the installed pi 1.8.0: direct checks 4/4, **hook checks 5 of 5** through the real pi
+  CLI. Run it offline with `PI_VIDEO_TEST_PI_VERSION=1.8.0 PI_VIDEO_TEST_PI_DIR=<dir of @earendil-works/pi-coding-agent>`
+  and a `TMPDIR` on disk. Three mocks were ported to this build's contract (its cache key and `preparedPath` fast
+  path instead of `pi-video-v1/<sha>-640.mp4`; a two-entry catalog for the "switch to a text-only model" case, because
+  this build matches a one-entry catalog whatever id pi asks for). No assertion was weakened.
+- `scripts/e2e.sh` against a live NoTensorStrata serve (Qwen4-35B-A3B `gsq3xxs-1m`, native video): the transport
+  checks PASS (native `video_url` payload, no marker leak, clean finish) and Qwen4 describes the video well - but
+  the strict six-scene prose check FAILS in three runs, and is left as it is. The persistent miss is the vessel count:
+  the verifier wants "nine", Qwen4 answers eight at 768 px and at 1280 px alike. The frame itself shows nine (eight
+  along the back wall, one of them half behind the wooden pole, plus one in front) - so the model misses one, not the
+  transcode. The other misses are wording (one sentence per scene is required).
 
 ## B. The 0.2.0 patch line (what `main` held before this branch)
 

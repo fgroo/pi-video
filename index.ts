@@ -163,11 +163,13 @@ export default function(pi: ExtensionAPI) {
       );
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
+      // The raw message can carry an endpoint, a header value or a credential: it goes to the UI, never into
+      // the request. The model gets the generic sentence only (fixed 2026-12-21).
       ctx.ui?.notify?.(`pi-video attach failed: ${msg}`, 'warning');
       return omitVideos(
         event.payload,
         requestRefs,
-        `Video could not be attached (${msg}). Read the file again and check ffmpeg and the selected model configuration.`
+        'Video could not be attached. Read the file again and check ffmpeg and the selected model configuration.'
       );
     }
   });
