@@ -30,16 +30,21 @@ Checked before it was committed (2026-12-21): no absolute paths (the cache direc
 `PI_VIDEO_CACHE_DIR`; `~` is expanded at run time), no URLs, hosts, addresses or keys. The one `Bearer` line forwards
 the user's API key from pi's auth store into the request header, as upstream does.
 
-**Fixed on this branch, 2026-12-21 (found by the test port, each with its own regression test or hook check):**
+**Fixed on this branch, 2026-12-21 (1 and 2 found by the test port, 3 by the owner's session):**
 1. `loadPreparedBytes()` validates the source before anything is sent - on the prepared-bytes fast path too. Without
    it, a video whose source file changed or vanished after the read was sent stale from the conversion cache.
 2. The request hook no longer puts the raw error message into the model-visible text (it could carry an endpoint, a
    header value or a credential). The model gets the generic "Video could not be attached. Read the file again ..."
    sentence; the UI notification still shows the message.
+3. `rewrite()` ranks videos by their most recent read. The rank used to stay at the first occurrence, so with four
+   newer videos in the history a video that was read again was omitted every time - while the omission text told
+   the model to "read again". Found in the owner's session (2026-12-21: a GIF re-read alone in a turn kept being
+   dropped as "over the 4-video limit"); reproduced with the real pi CLI and confirmed fixed the same way. As
+   before, every occurrence of an active video is attached, so a re-read also appears in its later turn.
 
 **Tests on this branch (2026-12-21, Node 24.11.1):**
-- `npm test`: **21 of 21** - the two 0.2.0-line assertions ported to this build's contract, plus one new regression
-  test for fix 1 (it fails against the pre-fix code).
+- `npm test`: **22 of 22** - the two 0.2.0-line assertions ported to this build's contract, plus a regression test
+  each for fixes 1 and 3 (each fails against the pre-fix code).
 - `npm run test:visual`: **5 of 5**.
 - `npm run test:pack` under the installed pi 1.8.0: direct checks 4/4, **hook checks 5 of 5** through the real pi
   CLI. Run it offline with `PI_VIDEO_TEST_PI_VERSION=1.8.0 PI_VIDEO_TEST_PI_DIR=<dir of @earendil-works/pi-coding-agent>`

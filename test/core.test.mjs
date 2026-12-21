@@ -72,3 +72,28 @@ test('prepared bytes are refused when the source changed or vanished',async()=>{
   await assert.rejects(loadPreparedBytes(ref));                              // missing
  }finally{if(previous===undefined)delete process.env.PI_VIDEO_CACHE_DIR;else process.env.PI_VIDEO_CACHE_DIR=previous;await rm(d,{recursive:true,force:true});}
 });
+// Added 2026-12-21 with the fix in rewrite(): a video's rank follows its most recent read. Five distinct videos,
+// then the first one read again in a later turn: the re-read is the newest, so it is attached (and, as before, so is
+// its earlier occurrence), while the oldest video is what falls off. Before the fix the re-read kept its first rank
+// and was omitted every time, although the text told the model to read again.
+test('a video read again is the newest again',async()=>{
+ const previous=process.env.PI_VIDEO_MAX_ATTACHED;delete process.env.PI_VIDEO_MAX_ATTACHED;
+ const key=c=>c.repeat(64), mk=c=>({version:1,path:`/clips/${c}.mp4`,size:4,sha256:hash(Buffer.from(c.repeat(4)))});
+ const refs=new Map(['a','b','c','d','e'].map(c=>[key(c),mk(c)]));
+ const tool=c=>({role:'tool',tool_call_id:'c_'+c,content:`Read video.\n[pi-video-ref:${key(c)}]`});
+ const call=c=>({id:'c_'+c,type:'function',function:{name:'read',arguments:'{}'}});
+ const p={messages:[{role:'user',content:'go'},{role:'assistant',content:null,tool_calls:['a','b','c','d','e'].map(call)},...['a','b','c','d','e'].map(tool),{role:'user',content:'read a again'},{role:'assistant',content:null,tool_calls:[call('a')]},tool('a')]};
+ const before=structuredClone(p);
+ const load=async ref=>Buffer.from(ref.path.slice(7,8).repeat(4));
+ const s=JSON.stringify(await rewrite(p,refs,load,'video_url'));
+ assert.equal((s.match(/data:video\/mp4;base64/g)||[]).length,5);                 // c, d, e and a at both of its reads
+ assert.equal((s.match(/YWFhYQ==/g)||[]).length,2);                                 // a, at each of its two reads
+ assert.ok(s.includes('/clips/b.mp4 omitted to stay within the 4-video'));          // the oldest is what drops
+ assert.ok(!s.includes('/clips/a.mp4 omitted'));                                    // the re-read is not omitted
+ assert.deepEqual(p,before);
+ process.env.PI_VIDEO_MAX_ATTACHED='0';                                             // 0 = unlimited
+ const all=JSON.stringify(await rewrite(p,refs,load,'video_url'));
+ assert.equal((all.match(/data:video\/mp4;base64/g)||[]).length,6);
+ assert.equal((all.match(/omitted/g)||[]).length,0);
+ if(previous===undefined)delete process.env.PI_VIDEO_MAX_ATTACHED;else process.env.PI_VIDEO_MAX_ATTACHED=previous;
+});

@@ -307,7 +307,11 @@ export async function rewrite(payload, refs, load, format = 'video_url', {maxAtt
   const envMax = parseNonNegativeNum(process.env.PI_VIDEO_MAX_ATTACHED, undefined);
   const limit = maxAttached ?? (envMax !== undefined ? envMax : 4); // NoTensorStrata: 4, not 2 - the serve has no per-request video COUNT limit (its caps are 64 pairs, 300 s, 64 MiB per video, a 256 MiB body); every eviction rewrites earlier history, which breaks the prompt-cache prefix and re-prefills the whole context (78-86 s on a 138K context, measured). 0 = unlimited
 
-  // First pass: collect ordered unique refs so we know which are the newest `limit` videos.
+  // First pass: collect ordered unique refs so we know which are the newest `limit` videos. A video's rank
+  // follows its MOST RECENT read - read again, it is the newest again, so "read again" can actually bring it
+  // back. (Until 2026-12-21 the rank stayed at the first occurrence: with `limit` newer videos in the
+  // history a re-read was omitted every time.) Every occurrence of an active video is attached, as before:
+  // a video read again in a later turn appears in that turn too.
   const orderedKeys = [];
   const seenPass1 = new Set();
   for (const m of payload.messages) {
@@ -315,10 +319,9 @@ export async function rewrite(payload, refs, load, format = 'video_url', {maxAtt
     const ref = referenceForTool(m, refs);
     if (!ref) continue;
     const dk = refDedupeKey(ref);
-    if (!seenPass1.has(dk)) {
-      seenPass1.add(dk);
-      orderedKeys.push(dk);
-    }
+    if (seenPass1.has(dk)) orderedKeys.splice(orderedKeys.indexOf(dk), 1);
+    else seenPass1.add(dk);
+    orderedKeys.push(dk);
   }
   const activeKeys = limit > 0 && orderedKeys.length > limit
     ? new Set(orderedKeys.slice(-limit))
