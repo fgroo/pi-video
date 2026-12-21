@@ -1,6 +1,6 @@
 # Two code lines in this fork (read this first)
 
-## A. The running build - the five code files on this branch
+## A. The running build - the five code files on `main`
 
 This is the code pi actually ran since 2026-12-08: written in place in `~/.pi/agent/npm/node_modules/pi-video/`
 (the installed upstream `npm:pi-video@0.2.0`) between 00:23 and 00:42 that night, and not committed until 2026-12-21.
@@ -30,7 +30,7 @@ Checked before it was committed (2026-12-21): no absolute paths (the cache direc
 `PI_VIDEO_CACHE_DIR`; `~` is expanded at run time), no URLs, hosts, addresses or keys. The one `Bearer` line forwards
 the user's API key from pi's auth store into the request header, as upstream does.
 
-**Fixed on this branch, 2026-12-21 (1 and 2 found by the test port, 3 by the owner's session):**
+**Fixed on this line, 2026-12-21 (1 and 2 found by the test port, 3 by the owner's session):**
 1. `loadPreparedBytes()` validates the source before anything is sent - on the prepared-bytes fast path too. Without
    it, a video whose source file changed or vanished after the read was sent stale from the conversion cache.
 2. The request hook no longer puts the raw error message into the model-visible text (it could carry an endpoint, a
@@ -42,7 +42,7 @@ the user's API key from pi's auth store into the request header, as upstream doe
    dropped as "over the 4-video limit"); reproduced with the real pi CLI and confirmed fixed the same way. As
    before, every occurrence of an active video is attached, so a re-read also appears in its later turn.
 
-**Tests on this branch (2026-12-21, Node 24.11.1):**
+**Tests on this line (2026-12-21, Node 24.11.1):**
 - `npm test`: **22 of 22** - the two 0.2.0-line assertions ported to this build's contract, plus a regression test
   each for fixes 1 and 3 (each fails against the pre-fix code).
 - `npm run test:visual`: **5 of 5**.
@@ -58,7 +58,7 @@ the user's API key from pi's auth store into the request header, as upstream doe
   along the back wall, one of them half behind the wooden pole, plus one in front) - so the model misses one, not the
   transcode. The other misses are wording (one sentence per scene is required).
 
-## B. The 0.2.0 patch line (what `main` held before this branch)
+## B. The 0.2.0 patch line (tag `patch-line-0.2.0` - what `main` held before the running build was merged)
 
 ### Local patches over upstream v0.2.0
 

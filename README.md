@@ -3,10 +3,11 @@
 > A fork of [apetersson/pi-video](https://github.com/apetersson/pi-video), maintained for **NoTensorStrata**:
 > instant video support for **Qwen 4** on the Strata serve stack. The local patches over upstream and their
 >
-> **Status 2026-12-21.** Branch `running-build-20261221` carries the build pi has run since 08.12. (`PATCHES.md`,
-> section A); `main` holds the older 0.2.0 patch line. To run *this* code in pi rather than the npm package, load
-> it from the repository - `"git:github.com/fgroo/pi-video"` in pi's `packages` once pushed, or the local path in
-> `extensions` - and remove `"npm:pi-video@0.2.0"`: reinstalling that package replaces the build with upstream's.
+> **Status 2026-12-22.** `main` carries the build pi has run since 08.12. (`PATCHES.md`, section A; merged from the
+> branch `running-build-20261221`). The older 0.2.0 patch line is preserved at the tag `patch-line-0.2.0`. To run
+> *this* code in pi rather than the npm package, load it from this repository - `"git:github.com/fgroo/pi-video"` in
+> pi's `packages`, or a local path in `extensions` - and remove `"npm:pi-video@0.2.0"`: reinstalling that package
+> replaces the build with upstream's.
 > status are documented in [PATCHES.md](PATCHES.md).
 
 Read a video file in pi and let the **currently selected model** see it. The extension detects advertised video-input capabilities and attaches native video to the next request in the same conversation. Ordinary text and image reads keep pi's built-in behavior.
